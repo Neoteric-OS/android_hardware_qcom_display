@@ -200,7 +200,8 @@ SOONG_CONFIG_qtidisplay := drmpp headless llvmsa \
                            gralloc4 displayconfig_enabled \
                            default var1 var2 var3 llvmcov legacy_pphwresourceinfo \
                            composer_version smmu_proxy \
-                           ubwcp_headers sixzone_version panel_dimension_extra_precision udfps \
+                           ubwcp_headers sixzone_version panel_dimension_extra_precision
+SOONG_CONFIG_qtidisplay += udfps samsung_udfps
 
 # Soong Values
 SOONG_CONFIG_qtidisplay_drmpp := true
@@ -218,8 +219,9 @@ SOONG_CONFIG_qtidisplay_smmu_proxy := false
 SOONG_CONFIG_qtidisplay_ubwcp_headers := true
 SOONG_CONFIG_qtidisplay_composer_version := v2
 SOONG_CONFIG_qtidisplay_sixzone_version := v2
-SOONG_CONFIG_qtidisplay_panel_dimension_extra_precision := false
-SOONG_CONFIG_qtidisplay_udfps := false
+SOONG_CONFIG_qtidisplay_panel_dimension_extra_precision ?= false
+SOONG_CONFIG_qtidisplay_udfps ?= false
+SOONG_CONFIG_qtidisplay_samsung_udfps ?= false
 ifeq ($(TARGET_USES_COMPOSER3),true)
     SOONG_CONFIG_qtidisplay_composer_version := v3
     $(warning "Using composer3")
