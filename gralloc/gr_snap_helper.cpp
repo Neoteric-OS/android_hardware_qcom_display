@@ -6043,6 +6043,13 @@ int GrallocSnapHelperLegacy::GetMetadata(native_handle_t *gr_hnd, uint64_t gr_me
 
     if (metadata_conversion_helper_function_map.find(snap_metadata_type) !=
         metadata_conversion_helper_function_map.end()) {
+      if (check_metadata_set) {
+        bool is_set = false;
+        auto state_err = snapmapper_->GetMetadataState(*hnd, snap_metadata_type, &is_set);
+        if (state_err == SnapError::NONE && !is_set) {
+          return SnapError::METADATA_NOT_SET;
+        }
+      }
       MetadataHelper metadata_helper_func =
           metadata_conversion_helper_function_map[snap_metadata_type];
       auto error = ((this->*metadata_helper_func)(hnd, convert_bytestream, aidl_size, nullptr, out,
