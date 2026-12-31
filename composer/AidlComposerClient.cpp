@@ -1,3 +1,4 @@
+#include <algorithm>
 /*
  * Copyright 2022 The Android Open Source Project
  *
@@ -21,6 +22,7 @@
  */
 
 #include "AidlComposerClient.h"
+#include "hwc_debugger.h"
 #include "android/binder_auto_utils.h"
 #include <android/binder_ibinder_platform.h>
 
@@ -339,6 +341,29 @@ ScopedAStatus AidlComposerClient::getDataspaceSaturationMatrix(Dataspace in_data
   return TO_BINDER_STATUS(INT32(Error::None));
 }
 
+namespace {
+
+bool IsArrVrrMode(const sdm::DisplayConfigVariableInfo &mode) {
+  return mode.smart_panel && mode.x_pixels == 1264 && mode.y_pixels == 2780 &&
+         mode.vsync_period_ns > 0 && mode.avr_step == 0 &&
+         (mode.fps == 60 || mode.fps == 90 || mode.fps == 120);
+}
+
+bool IsArrVrrEnabled(const std::map<uint32_t, sdm::DisplayConfigVariableInfo> &info) {
+  if (info.empty()) {
+    return false;
+  }
+  int enabled = 0;
+  ::display::DebugHandler::Get()->GetProperty("vendor.display.enable_arr_vrr", &enabled);
+  if (enabled != 1) {
+    return false;
+  }
+  return std::all_of(info.begin(), info.end(),
+                     [](const auto &entry) { return IsArrVrrMode(entry.second); });
+}
+
+}  // namespace
+
 ScopedAStatus AidlComposerClient::getDisplayAttribute(int64_t in_display, int32_t in_config,
                                                       DisplayAttribute in_attribute,
                                                       int32_t *aidl_return) {
@@ -364,9 +389,16 @@ ScopedAStatus AidlComposerClient::getDisplayAttribute(int64_t in_display, int32_
     case DisplayAttribute::DPI_Y:
       *aidl_return = INT32(attributes.y_dpi * 1000.0f);
       break;
-    case DisplayAttribute::CONFIG_GROUP:
-      *aidl_return = settings_->GetDisplayConfigGroup(in_display, attributes);
+    case DisplayAttribute::CONFIG_GROUP: {
+      int arr_enabled = 0;
+      ::display::DebugHandler::Get()->GetProperty("vendor.display.enable_arr_vrr", &arr_enabled);
+      if (arr_enabled == 1 && IsArrVrrMode(attributes)) {
+        *aidl_return = INT32(in_config);
+      } else {
+        *aidl_return = settings_->GetDisplayConfigGroup(in_display, attributes);
+      }
       break;
+    }
     default:
       ALOGW("Spurious attribute type");
       *aidl_return = -1;
@@ -391,6 +423,8 @@ ScopedAStatus AidlComposerClient::getDisplayConfigurations(
   out_configs->clear();
   out_configs->reserve(info.size());
 
+  const bool arr_enabled = IsArrVrrEnabled(info);
+
   for (const auto &[config_id, variable_config] : info) {
     DisplayConfiguration display_configuration;
     display_configuration.configId = config_id;
@@ -400,13 +434,16 @@ ScopedAStatus AidlComposerClient::getDisplayConfigurations(
                                  static_cast<float>(variable_config.y_dpi)};
     display_configuration.vsyncPeriod = variable_config.vsync_period_ns;
     display_configuration.configGroup =
-        settings_->GetDisplayConfigGroup(in_display, variable_config);
+        arr_enabled ? INT32(config_id)
+                    : settings_->GetDisplayConfigGroup(in_display, variable_config);
 
-    ALOGI("GetDisplayConfigurations ConfigId[%d] vsyncPeriod= %d, configGroup= %d, fps= %d",
+    ALOGI("GetDisplayConfigurations ConfigId[%d] vsyncPeriod= %d, configGroup= %d, fps= %d, arr= %d",
           config_id, variable_config.vsync_period_ns, display_configuration.configGroup,
-          variable_config.fps);
+          variable_config.fps, arr_enabled);
 
-    if (enable_vrr && variable_config.avr_step > 0) {
+    if (arr_enabled) {
+      display_configuration.vrrConfig = {display_configuration.vsyncPeriod, {}, {}};
+    } else if (enable_vrr && variable_config.avr_step > 0) {
       display_configuration.vrrConfig = {
           static_cast<int32_t>((1000.f / static_cast<float>(variable_config.fps)) * 1000000),
           {},
