@@ -100,7 +100,7 @@ Return<void> QtiMapperExtensions::getInterlacedFlag(void *buffer, getInterlacedF
   }
   if (ret != Error::NONE) {
     interlaced_flag = 0;
-    ALOGW(
+    ALOGV(
         "%s: getMetaData returned %d, defaulting to "
         "interlaced_flag = %d",
         __FUNCTION__, ret, interlaced_flag);
@@ -520,7 +520,7 @@ Return<void> QtiMapperExtensions::getOffset(void *buffer, getOffset_cb hidl_cb) 
   auto err = Error::BAD_BUFFER;
   unsigned int offset = 0;
   if (snap_helper_->IsSnapAllocEnabled()) {
-    ALOGW("%s is deprecated for SnapAlloc - returning offset 0", __FUNCTION__);
+    ALOGV("%s is deprecated for SnapAlloc - returning offset 0", __FUNCTION__);
     err = Error::NONE;
     offset = 0;
   } else {
